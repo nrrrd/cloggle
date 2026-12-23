@@ -283,6 +283,7 @@
   .cmp table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
   .cmp th, .cmp td { padding: 6px 5px; text-align: right; border-bottom: 1px solid var(--tile-edge); white-space: nowrap; vertical-align: top; }
   .cmp th:first-child, .cmp td:first-child { text-align: left; color: var(--muted); font-weight: 400; font-size: 14px; }
+  .cmp th:first-child, .cmp td:first-child { white-space: normal; }
   .cmp thead th { font-size: 15px; color: var(--ink); max-width: 6em; overflow: hidden; text-overflow: ellipsis; }
   .cmp .big { font-size: 22px; font-weight: 700; }
   .cmp td.lead .big { color: var(--accent); }
@@ -172690,6 +172691,16 @@ function playersOf(g) {
 }
 const sameBoard = g => store.get("cloggle.games", []).filter(x => x.board && x.board === g.board && gameMinLen(x) === gameMinLen(g));
 
+/* The headline: who won, by whatever the toggle is set to (points, or number of words). */
+function verdict(ps, unfinished) {
+  if (ps.length < 2) return "Results";
+  const words = metric === "pct", val = p => words ? p.n : p.score, unit = words ? " words" : "";
+  const top = Math.max(...ps.map(val)), first = ps.filter(p => val(p) === top), who = first.map(p => p.name).join(" & ");
+  if (first.length > 1) return first.length === ps.length && !unfinished ? `It's a tie at ${top}${unit}` : `${who} ${unfinished ? "are level" : "tied"} at ${top}${unit}`;
+  const verb = !unfinished ? "won" : first[0].me ? "are ahead" : "is ahead";
+  return ps.length === 2 ? `${who} ${verb} ${top}–${val(ps.find(p => p !== first[0]))}${unit}` : `${who} ${verb} with ${top}${unit}`;
+}
+
 function showGame(g) {
   const keepScroll = shownGame && shownGame.id === g.id && $("sheetVs").classList.contains("open");
   const scroller = $("sheetVs").firstElementChild, top = scroller.scrollTop;
@@ -172709,7 +172720,8 @@ function showGame(g) {
   const tr = (label, f, lead) => `<tr><td>${label}</td>${ps.map(p => `<td${lead && multi && metricOf(p, g) === lead ? ' class="lead"' : ""}>${f(p)}</td>`).join("")}</tr>`;
   const words = [...all.keys()].sort(wordSort === "az" ? (a, b) => a.localeCompare(b) : byScore);
   const attempts = sameBoard(g);
-  $("vsTitle").textContent = multi ? "Head to head" : "Results";
+  const waiting = g.online && waitingFor.get(g.online.gid) || [];
+  $("vsTitle").textContent = verdict(ps, waiting.length > 0); $("sheetVs").firstElementChild.setAttribute("aria-label", $("vsTitle").textContent);
   $("vsBody").innerHTML =
     `<p class="hint">${g.size}×${g.size} · ${m}+ letters · ${new Date(g.date).toLocaleDateString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}` +
       `${g.replayOf ? " · replay" : ""}${g.pauses ? ` · paused ${g.pauses}×` : ""}</p>` +
@@ -172718,12 +172730,11 @@ function showGame(g) {
       `<div class="controls">${metricSeg()}${seg("sort", wordSort, [["score", "by score"], ["az", "A–Z"]])}</div>` +
     `</div>` +
     `<div class="cmp"><table><thead><tr><th></th>${ps.map(p => `<th>${esc(p.name)}</th>`).join("")}</tr></thead><tbody>` +
-      tr(metric === "pct" ? "Found" : "Score", p => `<span class="big">${fmtMetric(p, g)}</span><small>${fmtOther(p, g)}</small>`, lead) +
-      tr("Words", p => `${p.n}<small>of ${g.possibleWords || all.size}</small>`) +
-      tr("Points", p => `${p.score}<small>of ${g.possible ?? "?"}</small>`) +
-      (multi ? tr("Shared cancel", p => p.uniquePts) : "") +
-      tr("Best word", p => p.best ? `${p.best}<small>${all.get(p.best)} pts</small>` : "—") +
-      (multi ? tr("Only them", p => p.unique.length) + tr("In common", p => p.me ? "—" : p.common) : "") +
+      (metric === "pct"   /* whichever the toggle picks is the headline row; the other one follows, plain */
+        ? tr("Words found", p => `<span class="big">${fmtPct(pct(p.n, g))}</span><small>${p.n} of ${g.possibleWords || all.size}</small>`, lead) + tr("Points", p => `${p.score}<small>of ${g.possible ?? "?"}</small>`)
+        : tr("Points", p => `<span class="big">${p.score}</span><small>of ${g.possible ?? "?"}</small>`, lead) + tr("Words found", p => `${p.n}<small>of ${g.possibleWords || all.size}</small>`)) +
+      tr("Best word", p => p.best ? `${p.best}<small>${all.get(p.best)} ${all.get(p.best) === 1 ? "pt" : "pts"}</small>` : "—") +
+      (multi ? tr("Words nobody else found", p => `${p.unique.length}<small>${p.uniquePts} ${p.uniquePts === 1 ? "pt" : "pts"}</small>`) + tr("Words shared with you", p => p.me ? "—" : p.common) : "") +
     `</tbody></table></div>` +
     `<h3>All words (${all.size})</h3>` +
     `<p class="hint">${multi ? "✓ found it · ★ only one who did · " : ""}tap a word to see it on the board</p>` +
@@ -172733,8 +172744,7 @@ function showGame(g) {
         ps.map(p => p.set.has(w) ? `<span class="y${multi && c === 1 ? " solo" : ""}">${multi && c === 1 ? "★" : "✓"}</span>` : `<span>·</span>`).join("") + `</div>`; }).join("") +
     (attempts.length > 1 ? `<h3>Every play of this board (${attempts.length})</h3><div class="log">` + attempts.slice().reverse().map(x =>
       `<div class="vs" data-id="${esc(x.id)}"><span>${shortDate(x.date)}${x.id === g.id ? " (this one)" : ""}${vsLabel(x)}</span><b>${fmtMetric({ score: x.score, n: x.found }, x)}</b><span></span><span>›</span></div>`).join("") + `</div>` : "");
-  const waiting = g.online && waitingFor.get(g.online.gid);
-  if (waiting && waiting.length) $("vsBody").insertAdjacentHTML("afterbegin", `<p class="hint">${g.online.mode === "sync" ? "Waiting for the result from" : "Still to play:"} ${waiting.map(esc).join(", ")}. It appears here by itself.</p>`);
+  if (waiting.length) $("vsBody").insertAdjacentHTML("afterbegin", `<p class="hint">${g.online.mode === "sync" ? "Waiting for the result from" : "Still to play:"} ${waiting.map(esc).join(", ")}. It appears here by itself.</p>`);
   $("vsBody").dataset.board = g.board || ""; $("vsBody").dataset.size = g.size;
   $("btnReplay").hidden = $("btnRechallenge").hidden = !g.board;
   $("btnReplay").disabled = running;

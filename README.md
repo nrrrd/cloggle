@@ -57,9 +57,9 @@ Every logged game keeps its board. Tap a row in Stats or Friends to see the boar
 words, and the words nobody found; tap a word to light up its path.
 
 **Results** (after any round, or tap any logged game) work for any number of players:
-the headline is each player's points (flip to the share of the board's words they found with
-the toggle), then a side-by-side table — words, points, score with shared words cancelled, best
-word, words only that player found, words in common with you — and every word the board
+the title says who won (by points, or by words if you flip the toggle), then a side-by-side
+table — points, words found, best word, words nobody else found and what they're worth, words
+shared with you — and every word the board
 holds, highest-scoring first (or A–Z), with a ✓ under each player who found it and ★ where
 only one did. Tap a word to light up its path. **Next board** (after the round you just
 played), **Challenge** and **Play it again** stay pinned to the bottom.
