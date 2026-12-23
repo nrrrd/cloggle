@@ -57,9 +57,9 @@ Every logged game keeps its board. Tap a row in Stats or Friends to see the boar
 words, and the words nobody found; tap a word to light up its path.
 
 **Results** (after any round, or tap any logged game) work for any number of players:
-the headline is each player's points (flip to the share of the board's words they found with
-the toggle), then a side-by-side table — words, points, score with shared words cancelled, best
-word, words only that player found, words in common with you — and every word the board
+the title says who won (by points, or by words if you flip the toggle), then a side-by-side
+table — points, words found, best word, words nobody else found and what they're worth, words
+shared with you — and every word the board
 holds, highest-scoring first (or A–Z), with a ✓ under each player who found it and ★ where
 only one did. Tap a word to light up its path. **Next board** (after the round you just
 played), **Challenge** and **Play it again** stay pinned to the bottom.
@@ -84,22 +84,30 @@ GitHub Pages host under Authentication → Settings → Authorized domains, and 
 Invites are still the QR code / link (with an extra `o=` flag); the server carries who joined,
 the start time, live word counts, and finished words. Everyone's phone rescores every word.
 
-- **Live game** (Friends → Live group): a lobby with ready buttons. When everyone is ready, the
-  host's phone sets a start time five seconds out and every phone counts down on the server's
-  clock, so the round starts and ends together. No pausing. Others' live word counts are shown
-  unless you hide them (lobby or Settings), a per-person setting.
-- **Live 1-on-1** (Friends → Live 1-on-1): a waiting room with no ready buttons; the countdown
-  starts the moment the second person joins.
-- **Starting any online game** (Live 1-on-1, Live group, Play-when-you-can) asks who's playing:
-  pick from the people you've played with, or choose *Someone new* for the QR code / link.
-- **No link needed after the first game:** everyone you've played online is listed under
-  Friends → Play online. **Play live** puts you in a waiting room and pops an invite up in their
-  app (Join / No); **Send a board** offers them a play-when-you-can game the same way. Tick two or more people for a **live group** game (ready buttons) or to send them all a board.
-  **⋯ → Remove** takes someone off your list (they can still invite you); **⋯ → Block** also makes
-  the server refuse their invites (undo under the list). Their
-  app has to be open to see it — there are no push notifications. Live invites expire after
-  15 minutes, play-when-you-can invites after a week.
-- **Play-when-you-can** (Friends → Play-when-you-can): play any time; you see who has
+- **Starting a game:** **Play a friend** on the main screen (or Friends → New game) is one sheet:
+  *Live, together* or *Any time*, the board size and shortest word, and who. Friends also has a
+  one-tap **Play live** next to each person. For someone who isn't listed yet, use *Someone new*
+  or *Group* to get a QR code / link.
+- **Live, one friend:** a waiting room; the countdown starts the moment they join. The host's phone
+  sets a start time five seconds out and every phone counts down on the server's clock, so the
+  round starts and ends together. No pausing. Others' live word counts are shown unless you hide
+  them (waiting room or Settings).
+- **Live, a group:** tick two or more people. Everyone taps **I'm ready**, then it starts.
+- **The waiting room says what happened to the invite:** not opened yet, has it, in a round, or said
+  no. This needs the `replies` rule in `database.rules.json`; without it the row just says "invited".
+- **Getting an invite:** it opens on top of whatever is showing. Closed without an answer, it stays on
+  the main screen, in Friends and as a badge. During a solo round it's a message you can tap (which
+  pauses the round). Their app has to be open — there are no push notifications. Live invites expire
+  after 15 minutes, any-time invites after a week. If you invite each other at once, both phones
+  settle on one game.
+- **After a game:** **Rematch** invites the same people to a fresh board. **Challenge** after a solo
+  round sends that board and your result to someone's app.
+- **People:** everyone you've played online. An account id belongs to one browser's storage, so it
+  changes between Safari and the home-screen app or when storage is cleared; ids sharing a name
+  are treated as one person and invites go to all of them. **⋯** has *Send a board*, *Remove* (they
+  can still invite you) and *Block* (the server refuses their invites; undo under the list).
+- A live round survives the app being closed: reopening carries on, or posts the result if time is up.
+- **Any time:** play whenever you like; you see who has
   played but not what they got until you've posted your own result. That's enforced by the
   database rules, not just hidden in the app.
 - Results arrive by themselves and merge into your log; games are followed for a month, and a
