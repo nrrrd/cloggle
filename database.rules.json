@@ -37,6 +37,13 @@
           ".write": "auth != null && !data.exists() && root.child('games/' + $gid + '/meta/host').val() === auth.uid && root.child('games/' + $gid + '/meta/mode').val() === 'sync'",
           ".validate": "newData.isNumber() && newData.val() > now && newData.val() < now + 30000"
         },
+        "replies": {
+          ".read": "auth != null",
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && root.child('invites/' + $uid + '/' + $gid).exists()",
+            ".validate": "newData.isString() && newData.val().matches(/^(seen|busy|no)$/)"
+          }
+        },
         "results": {
           ".read": "auth != null && data.child(auth.uid).exists()",
           "$uid": {

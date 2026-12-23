@@ -113,6 +113,8 @@
   .wordmark span { color: var(--accent); }
   .tools { display: flex; gap: 3px; flex-wrap: wrap; justify-content: flex-end; margin-left: auto; }
   .tools button { font-size: 13px; padding: 6px 8px; border-radius: 999px; background: var(--panel); color: var(--ink); white-space: nowrap; }
+  .tools button { position: relative; }
+  .tools button::after { content: ""; position: absolute; inset: -8px 0; }   /* a taller tap target than the pill looks */
   .tools .icon { display: inline-flex; align-items: center; padding: 6px 7px; }
   .tools svg, .tbtn svg { display: block; }
   #btnGame { font-variant-numeric: tabular-nums; box-shadow: inset 0 0 0 1.5px var(--tile-edge); }
@@ -250,6 +252,21 @@
   .person button { padding: 8px 12px; }
   .person label { flex: 1; display: flex; align-items: center; gap: 8px; }
   .person input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--accent); }
+  .person .who { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .person .who small { display: block; }
+  .person .primary { white-space: nowrap; }
+  label.person { cursor: pointer; padding: 10px 0; }
+  .person input[type=checkbox] { flex: none; }
+  .wide { width: 100%; }
+  .play2 { width: 100%; padding: 13px 18px; font-size: 18px; }
+  .invitebar { background: var(--panel); border-radius: 10px; padding: 4px 12px; box-shadow: inset 0 0 0 1.5px var(--accent); }
+  .invitebar .person:last-child { border-bottom: 0; }
+  .badge { display: inline-block; min-width: 18px; margin-left: 5px; padding: 0 5px; border-radius: 9px; background: var(--accent);
+           color: var(--accent-ink, var(--bg)); font-size: 12px; line-height: 18px; text-align: center; font-weight: 700; }
+  /* short messages that must be seen whatever is open: above every sheet */
+  .toastbox { position: fixed; z-index: 1000; left: 14px; right: 14px; top: calc(10px + env(safe-area-inset-top)); display: flex; justify-content: center; pointer-events: none; }
+  .toast { pointer-events: auto; max-width: 452px; padding: 12px 16px; border-radius: 12px; background: var(--ink); color: var(--bg); font-size: 15px;
+           text-align: left; text-shadow: none; box-shadow: 0 4px 18px rgba(0,0,0,.35); }
   .pausebtn { padding: 6px 11px; font-size: 13px; border-radius: 999px; letter-spacing: -.1em; }
   .board.paused .tile { color: transparent; }
   .board.paused::after { content: "Paused"; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
@@ -291,7 +308,7 @@
     background-image: radial-gradient(ellipse at 50% 40%, #07240f 0%, #030a05 65%, #000 100%);
   }
   html[data-theme="phosphor"] body::after {   /* scanlines over everything, sheets included */
-    content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 100;
+    content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 2000;
     background: repeating-linear-gradient(to bottom, rgba(0,0,0,.3) 0 1px, transparent 1px 3px);
     animation: crt-flicker 7s infinite;
   }
@@ -336,13 +353,14 @@
 </style>
 </head>
 <body>
+<div class="toastbox" role="status" aria-live="polite"><button class="toast" id="toast" hidden></button></div>
 <div class="app">
   <header>
     <h1 class="wordmark">CL<span>O</span>GGLE</h1>
     <div class="tools">
       <span class="net" id="netBadge" hidden title="No network — solo play is unaffected">offline</span>
       <button id="btnGame" title="Board size and shortest word">4×4 · 3+</button>
-      <button id="btnFriends" title="Play with friends">Friends</button>
+      <button id="btnFriends" title="Play with friends">Friends<span class="badge" id="friendsBadge" hidden></span></button>
       <button id="btnStats" title="Stats">Stats</button>
       <button id="btnTheme" class="icon" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h9M19 6h1M4 12h3M13 12h7M4 18h11"/><circle cx="16" cy="6" r="2.5"/><circle cx="10" cy="12" r="2.5"/><circle cx="18" cy="18" r="2.5"/></svg></button>
     </div>
@@ -371,9 +389,13 @@
     <input id="input" type="text" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" placeholder="type a word" enterkeyhint="done">
   </div>
 
+  <div class="invitebar" id="inviteBar" hidden></div>
+
+  <button class="ghost play2" id="btnPlayFriend" hidden>Play a friend</button>
+
   <div class="invite" id="invite" hidden>
     <p id="inviteText"></p>
-    <div class="actions"><button class="ghost" id="btnLobby" hidden>Open lobby</button><button class="ghost" id="btnResend">Resend link</button><button class="ghost" id="btnDecline">Play my own board</button></div>
+    <div class="actions"><button class="ghost" id="btnLobby" hidden>Open waiting room</button><button class="ghost" id="btnResend">QR / link</button><button class="ghost" id="btnDecline">Play my own board</button></div>
   </div>
 
   <div class="after" id="afterRound" hidden>
@@ -417,15 +439,11 @@
 <div class="sheet" id="sheetFriends"><div>
   <h2>Friends</h2>
   <div id="onlineSection" hidden>
-    <h3>Play online</h3>
-    <div class="actions" style="margin-top:0">
-      <button class="primary" id="btnNew1v1">Live 1-on-1</button>
-      <button class="ghost" id="btnNewSync">Live group</button>
-      <button class="ghost" id="btnNewAsync">Play-when-you-can</button>
-    </div>
-    <p class="hint">You'll pick who from your people, or get a QR code for someone new. Results arrive by themselves.</p>
-    <p class="hint" id="onlineHint"></p>
+    <div class="invitebar" id="friendInvites" hidden></div>
+    <h3>People</h3>
     <div id="peopleList"></div>
+    <div class="actions"><button class="ghost" id="btnNewGame">New game…</button></div>
+    <p class="hint">Someone new, a group, or a board to play whenever they like.</p>
   </div>
   <h3>Head to head</h3>
   <div id="friendsBody"></div>
@@ -448,11 +466,22 @@
 </div></div>
 
 <div class="sheet" id="sheetPick"><div>
-  <h2 id="pickTitle">Who's playing?</h2>
+  <h2 id="pickTitle">Play a friend</h2>
+  <div id="pickSetup">
+    <div class="seg big" id="pickMode"><button data-mode="sync">Live, together</button><button data-mode="async">Any time</button></div>
+    <p class="hint" id="pickHint"></p>
+    <div class="controls" style="justify-content:flex-start">
+      <div class="seg big" id="pickSize"><button data-size="4">4×4</button><button data-size="5">5×5</button></div>
+      <div class="seg big" id="pickMin"><button data-min="3">3+ letters</button><button data-min="4">4+ letters</button></div>
+    </div>
+  </div>
+  <h3>Who's playing?</h3>
   <div id="pickList"></div>
-  <div class="actions">
-    <button class="primary" id="btnPickSend" disabled>Send invite</button>
+  <div class="actions"><button class="primary wide" id="btnPickSend" disabled>Invite</button></div>
+  <h3>Not on the list?</h3>
+  <div class="actions" style="margin-top:0">
     <button class="ghost" id="btnPickNew">Someone new (QR / link)</button>
+    <button class="ghost" id="btnPickGroup">Group (QR / link)</button>
   </div>
 </div></div>
 
@@ -470,7 +499,7 @@
     <button class="primary" id="btnReady">I'm ready</button>
     <button class="ghost" id="btnLobbyInvite">Invite (QR / link)</button>
     <button class="ghost" id="btnLiveLobby"></button>
-    <button class="ghost" id="btnLobbyLeave">Leave game</button>
+    <button class="ghost" id="btnLobbyLeave">Cancel game</button>
   </div>
 </div></div>
 
@@ -492,6 +521,7 @@
   <h2 id="vsTitle">Results</h2>
   <div id="vsBody"></div>
   <div class="actions dock">
+    <button class="primary" id="btnRematch" hidden>Rematch</button>
     <button class="primary" id="btnNext">Next board</button>
     <button class="ghost" id="btnRechallenge">Challenge</button>
     <button class="ghost" id="btnReplay">Play it again</button>
@@ -172059,6 +172089,20 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } }
 };
 
+/* The newest sheet goes on top: in document order alone, an invite would open behind Results. */
+let sheetZ = 10;
+function openSheet(id) {
+  const s = $(id); if (!document.querySelector(".sheet.open")) sheetZ = 10;
+  if (!s.classList.contains("open")) s.style.zIndex = ++sheetZ;
+  s.classList.add("open");
+}
+let toastTimer = null;
+function toast(msg, onTap, ms = 5000) {
+  const t = $("toast"); clearTimeout(toastTimer); t.textContent = msg; t.hidden = false;
+  t.onclick = () => { t.hidden = true; if (onTap) onTap(); };
+  toastTimer = setTimeout(() => { t.hidden = true; }, ms);
+}
+
 /* ---------- scoring ---------- */
 const MINLEN_DEFAULT = { 4: 3, 5: 4 };
 let minLens = Object.assign({}, MINLEN_DEFAULT, store.get("cloggle.minlen", null));
@@ -172166,10 +172210,11 @@ function startRound() {
   $("afterRound").hidden = true;
   renderBoard(); solve(); sfx.shake(); buzz(2);
   found = new Map(); score = 0; sel = []; timeLeft = ROUND_SECONDS; running = true; drawWordCount();
-  $("grid").classList.remove("idle"); $("score").textContent = "0"; $("chips").innerHTML = "";
+  $("grid").classList.remove("idle"); $("score").textContent = "0"; $("chips").innerHTML = ""; $("btnPlayFriend").hidden = $("inviteBar").hidden = true;
   $("foundTitle").textContent = "Found words"; setStartLabel("End", false); drawMinLen(); $("input").value = ""; $("input").disabled = false;
   setTrace("", "", `${solution.size} words hidden · min ${minLen()} letters`);
   clearPause();
+  if (isSync()) restoreLive(pc);
   if (isSync()) { $("btnPause").hidden = true; startSyncTick(round.online.start); }   /* everyone shares one clock: no pausing */
   else { $("btnPause").hidden = false; drawTimer(); startTick(); }
   drawLive();
@@ -172199,7 +172244,7 @@ function drawTimer() {
 function endRound() {
   if (!running) return;
   cancelEndConfirm(); startLock = Date.now() + 1500;   /* don't let the confirming tap shake a fresh board */
-  $("btnStart").disabled = true; setTimeout(() => { $("btnStart").disabled = false; }, 1500);
+  $("btnStart").disabled = true; setTimeout(() => { if (!countdown) $("btnStart").disabled = false; }, 1500);
   running = false; clearInterval(tick); clearPause(); $("btnPause").hidden = true; sel = []; drawSel(); $("grid").classList.add("idle");
   setStartLabel("Shake", false); $("input").disabled = true; drawMinLen(); $("timer").classList.remove("low"); sfx.over(); buzz(3);
   const possible = [...solution.values()].reduce((a, b) => a + b, 0);
@@ -172213,19 +172258,26 @@ function endRound() {
                   id: round.id, board: round.board, opponents: round.opps.map(o => scoreOpp(o, solution, round.m)) };
   if (round.replayOf) entry.replayOf = round.replayOf;
   if (round.pauses) entry.pauses = round.pauses;
-  if (round.online) entry.online = { gid: round.online.gid, mode: round.online.mode };
+  if (round.online) {
+    const others = cur.gid === round.online.gid ? Object.entries(cur.players).filter(([u]) => u !== net.uid) : [];
+    entry.online = { gid: round.online.gid, mode: round.online.mode, host: !!round.online.host, with: others.map(([uid, v]) => ({ uid, name: v.name, pid: v.pid })) };
+    waitingFor.set(entry.online.gid, others.filter(([, v]) => !v.done || entry.online.mode === "sync").map(([, v]) => v.name));
+  }
   /* accidental starts with nothing scored don't count toward stats, unless it was a friend's board */
   const keep = score > 0 || round.shared;
   if (keep) logGame(entry);
-  if (entry.online) submitOnline(entry);
+  store.set("cloggle.live", null);
   lastRound = { entry, logged: keep };
+  if (entry.online) submitOnline(entry);
   roundMinLen = null; drawMinLen();
-  $("btnChallenge").textContent = entry.opponents.length ? "Send my result" : "Challenge a friend";
+  $("btnChallenge").textContent = rematchWith(entry).length ? "Rematch" : entry.opponents.length ? "Send my result" : "Challenge a friend";
+  $("btnScan").hidden = !!entry.online;   /* online results arrive by themselves */
   $("afterRound").hidden = false;
   setTrace("", "", pending ? "Round over. Shake to play the board you were sent." : "Round over. Shake for a new board.");
   drawInvite();
   /* a beat before Results slides up, so a finger still on the board can't land on the backdrop */
-  setTimeout(() => { if (!running && lastRound && lastRound.entry.id === entry.id && !$("sheetVs").classList.contains("open")) showGame(entry); }, 600);
+  /* lastRound.entry, not entry: a friend's result may have been merged in during that beat */
+  setTimeout(() => { if (!running && !countdown && !pending && lastRound && lastRound.entry.id === entry.id && !$("sheetVs").classList.contains("open")) showGame(lastRound.entry); }, 600);
   drawLive();
   if (typeof drawIncoming === "function" && incoming.length) setTimeout(drawIncoming, 1500);
 }
@@ -172237,7 +172289,7 @@ function submitWord(raw) {
   if (w.length < minLen()) { sfx.bad(); return setTrace(w, "bad", `${minLen()}+ letters`); }
   if (found.has(w)) { sfx.bad(); return setTrace(w, "bad", "already found"); }
   if (!solution.has(w)) { sfx.bad(); buzz(1); return setTrace(w, "bad", DICT.has(w) ? "not on this board" : "not a word"); }
-  const p = points(w); found.set(w, p); score += p; $("score").textContent = score; drawWordCount(); if (isSync()) pushLiveCount();
+  const p = points(w); found.set(w, p); score += p; $("score").textContent = score; drawWordCount(); if (isSync()) { pushLiveCount(); saveLive(); }
   const c = document.createElement("span"); c.className = "chip"; c.innerHTML = `${w} <small>${p}</small>`; $("chips").prepend(c);
   setTrace(w, "good", `+${p}`); sfx.good(p); buzz(p >= 3 ? 2 : 1);
 }
@@ -172289,7 +172341,7 @@ $("btnStart").addEventListener("click", () => {
 /* ---------- size ---------- */
 function setSize(n) {
   if (running) endRound();
-  if (pending) { if (pending.online && typeof stopWatching === "function") stopWatching(); setPending(null); }   /* picking a size means you're not playing the board you were sent */
+  if (pending) { stopWatching(); setPending(null); }   /* picking a size means you're not playing the board you were sent */
   N = n; drawSizeButtons();
   letters = new Array(N * N).fill("?"); renderBoard(); $("grid").classList.add("idle"); store.set("cloggle.size", n); drawMinLen();   /* face down until Shake deals one */
 }
@@ -172322,7 +172374,7 @@ const setMinLen = m => {
   setTrace("", "", `words of ${m}+ letters count`);
 };
 $("btnMin3").onclick = () => setMinLen(3); $("btnMin4").onclick = () => setMinLen(4);
-$("btnGame").onclick = () => { if (!running) { drawMinLen(); $("sheetGame").classList.add("open"); } };
+$("btnGame").onclick = () => { if (!running) { drawMinLen(); openSheet("sheetGame"); } };
 
 /* Typing is for keyboards: on a phone the box stays tucked away unless you ask for it. */
 const coarse = matchMedia("(pointer: coarse)").matches;
@@ -172338,7 +172390,7 @@ function applyTheme(t) {
   document.querySelector('meta[name="theme-color"]').content = getComputedStyle(document.body).backgroundColor;
 }
 THEMES.forEach(t => { const b = document.createElement("button"); b.dataset.t = t; b.dataset.theme = t; b.textContent = t; b.onclick = () => applyTheme(t); $("themeList").appendChild(b); });
-$("btnTheme").onclick = () => $("sheetTheme").classList.add("open");
+$("btnTheme").onclick = () => openSheet("sheetTheme");
 $("btnThemeShuffle").onclick = e => { shuffleTheme = !shuffleTheme; store.set("cloggle.shuffle", shuffleTheme); e.target.setAttribute("aria-pressed", shuffleTheme); e.target.textContent = shuffleTheme ? "Surprise me: on" : "Surprise me each round"; };
 
 /* ---------- stats ---------- */
@@ -172405,7 +172457,7 @@ function renderBoards() {
 const vsAttr = g => g.board ? ` class="vs" data-id="${esc(g.id)}"` : "";   /* rounds from before boards were saved can't reopen */
 const vsLabel = g => (g.opponents || []).map(o => ` · ${esc(o.name)} ${fmtMetric({ score: o.score, n: o.words.length }, g)}`).join("");
 function row(k, v) { return `<div class="row"><span>${k}</span><span>${v}</span></div>`; }
-$("btnStats").onclick = () => { renderStats(); $("sheetStats").classList.add("open"); };
+$("btnStats").onclick = () => { renderStats(); openSheet("sheetStats"); };
 $("btnExport").onclick = async e => {
   const json = JSON.stringify(store.get("cloggle.games", []), null, 1);
   try { await navigator.clipboard.writeText(json); e.target.textContent = "Copied"; }
@@ -172445,20 +172497,26 @@ function scoreOpp(o, sol, m) {
 }
 function upsertOpp(list, o) { const i = list.findIndex(x => x.pid === o.pid); if (i >= 0) list[i] = o; else list.push(o); }
 
-function setPending(p) { pending = p; store.set("cloggle.pending", p); drawInvite(); drawMinLen(); }
+function setPending(p) {
+  if (pending && (!p || p.id !== pending.id)) withdraw(pending);
+  pending = p; store.set("cloggle.pending", p); drawInvite(); drawMinLen();
+}
 function showPendingBoard() {   /* face-down tiles: nobody gets to study a shared board before the clock starts */
   N = pending.size; drawSizeButtons(); letters = new Array(N * N).fill("?"); renderBoard(); $("grid").classList.add("idle");
 }
 function drawInvite() {
-  const el = $("invite");
-  if (!pending || running) { el.hidden = true; return; }
+  const el = $("invite"), live = !!(pending && pending.online && pending.online.mode === "sync");
+  $("btnPlayFriend").hidden = running || !!countdown || !!pending || !onlineEnabled(); drawInviteBar();
+  if (!running && !countdown) setStartLabel(live ? "Waiting…" : "Shake", false);
+  $("btnDecline").textContent = live ? "Cancel game" : "Play my own board";
+  if (!pending || running || countdown) { el.hidden = true; return; }
   const p = pending, what = `${p.size}×${p.size} board (${p.m}+ letters)`;
   const scores = p.opps.map(o => `${esc(o.name)} scored <b>${o.score}</b>`).join(", ");
   $("btnLobby").hidden = !(p.online && p.online.mode === "sync");
   if (p.online) {
     const who = p.fromName ? `${esc(p.fromName)}'s` : "Your";
     $("inviteText").innerHTML = p.online.mode === "sync"
-      ? `${who} live ${what}. It starts on everyone's phone at once when you're all ready.`
+      ? `${who} live game${p.online.toName ? ` with ${esc(p.online.toName)}` : ""} on a ${what}. It starts on ${p.online.auto ? "both phones" : "everyone's phone"} at once.`
       : `${who} play-when-you-can ${what}. ${esc(onlineStatus(p) || "Shake whenever you like.")}`;
     $("btnResend").hidden = false; el.hidden = false; return;
   }
@@ -172524,8 +172582,10 @@ async function shareLink(p, words, text) {
   $("qrHint").textContent = words
     ? "Your friend taps Scan in Cloggle and points it here. Scan theirs too, so you both get the comparison."
     : "Your friend taps Friends → Scan a code in Cloggle and points it here. Shake together once it loads.";
+  if (p.online && !words) $("qrHint").textContent = "They tap Friends → Scan a code in Cloggle and point it here. " +
+    (p.online.mode === "sync" ? p.online.auto ? "The countdown starts by itself as soon as they join." : "It starts once everyone has joined and tapped I'm ready." : "Play whenever you like; you'll see each other's results once you've both played.");
   $("qrBox").innerHTML = qrSvg(url);
-  $("sheetQr").classList.add("open");
+  openSheet("sheetQr");
 }
 let outgoing = null;
 async function sendOutgoing() {   /* for a friend who isn't in the room */
@@ -172555,7 +172615,7 @@ function loadScript(src) {
 async function startScan() {
   stopScan();
   document.querySelectorAll(".sheet.open").forEach(s => s.classList.remove("open"));
-  $("scanHint").textContent = "Starting camera…"; $("sheetScan").classList.add("open");
+  $("scanHint").textContent = "Starting camera…"; openSheet("sheetScan");
   try {
     if (!window.jsQR) await loadScript("vendor/jsqr.min.js");
     scanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
@@ -172674,13 +172734,17 @@ function showGame(g) {
     (attempts.length > 1 ? `<h3>Every play of this board (${attempts.length})</h3><div class="log">` + attempts.slice().reverse().map(x =>
       `<div class="vs" data-id="${esc(x.id)}"><span>${shortDate(x.date)}${x.id === g.id ? " (this one)" : ""}${vsLabel(x)}</span><b>${fmtMetric({ score: x.score, n: x.found }, x)}</b><span></span><span>›</span></div>`).join("") + `</div>` : "");
   const waiting = g.online && waitingFor.get(g.online.gid);
-  if (waiting && waiting.length) $("vsBody").insertAdjacentHTML("afterbegin", `<p class="hint">Still playing: ${waiting.map(esc).join(", ")}. Their results will appear here.</p>`);
+  if (waiting && waiting.length) $("vsBody").insertAdjacentHTML("afterbegin", `<p class="hint">${g.online.mode === "sync" ? "Waiting for the result from" : "Still to play:"} ${waiting.map(esc).join(", ")}. It appears here by itself.</p>`);
   $("vsBody").dataset.board = g.board || ""; $("vsBody").dataset.size = g.size;
   $("btnReplay").hidden = $("btnRechallenge").hidden = !g.board;
   $("btnReplay").disabled = running;
+  const again = rematchWith(g);
+  if (again.length) $("btnRechallenge").hidden = true;   /* already sent by the server */
   $("btnRechallenge").textContent = (g.opponents || []).length ? "Send my result" : "Challenge";
+  $("btnRematch").hidden = running || !again.length;
   $("btnNext").hidden = running || !(lastRound && lastRound.entry.id === g.id);   /* only for the round you just played */
-  $("sheetVs").classList.add("open");
+  $("btnNext").className = again.length ? "ghost" : "primary";
+  openSheet("sheetVs");
   scroller.scrollTop = keepScroll ? top : 0;
 }
 function replayBoard(g) {
@@ -172699,7 +172763,8 @@ $("btnNext").onclick = () => {   /* same as tapping Shake, once the end-of-round
   const wait = Math.max(0, startLock - Date.now());
   setTimeout(() => $("btnStart").click(), wait ? wait + 60 : 0);
 };
-$("btnRechallenge").onclick = () => shownGame && shareRound({ entry: shownGame, logged: true });
+$("btnRechallenge").onclick = () => shownGame && challengeRound({ entry: shownGame, logged: !(lastRound && lastRound.entry.id === shownGame.id) || lastRound.logged });
+$("btnRematch").onclick = () => shownGame && rematch(shownGame);
 function wordPath(ls, n, w) {   /* tile indices spelling w on the board, or null */
   const at = (k, i, used) => {
     const L = ls[i].toLowerCase(); if (!w.startsWith(L, k)) return null;
@@ -172739,21 +172804,22 @@ function renderFriends() {
     `<div class="log">` + games.slice(-10).reverse().map(g =>
       `<div${vsAttr(g)}><span>${shortDate(g.date)} ${g.size}×${g.size}${vsLabel(g)}</span><b>${fmtMetric({ score: g.score, n: g.found }, g)}</b><span></span><span>›</span></div>`).join("") + `</div>`;
 }
-$("btnFriends").onclick = () => { renderFriends(); drawPeople(); $("sheetFriends").classList.add("open"); };
+$("btnFriends").onclick = () => { renderFriends(); drawPeople(); openSheet("sheetFriends"); };
 $("nameInput").onchange = e => store.set("cloggle.name", e.target.value.trim().slice(0, 20));
 $("btnNewShared").onclick = () => { $("sheetFriends").classList.remove("open"); newSharedBoard(); };
 $("btnShareLast").onclick = () => { const r = lastPlayed(); if (r) shareRound(r); };
+$("btnPlayFriend").onclick = () => choosePeople(); $("btnNewGame").onclick = () => choosePeople();
 $("btnOpenLink").onclick = () => {
   const v = $("linkInput").value;
   if (!receiveLink(v)) { $("linkInput").value = ""; $("linkInput").placeholder = "that doesn't look like a Cloggle link"; return; }
   $("linkInput").value = ""; $("sheetFriends").classList.remove("open");
 };
-$("btnChallenge").onclick = () => { if (lastRound) shareRound(lastRound); };
+$("btnChallenge").onclick = () => { if (lastRound) rematchWith(lastRound.entry).length ? rematch(lastRound.entry) : challengeRound(lastRound); };
 $("btnScan").onclick = startScan; $("btnScanFriends").onclick = startScan;
 $("btnSendLink").onclick = sendOutgoing;
 $("btnScanClose").onclick = () => { stopScan(); $("sheetScan").classList.remove("open"); };
 $("btnVs").onclick = () => { if (lastRound) showGame(lastRound.entry); };
-$("btnResend").onclick = () => { if (pending && pending.online) return shareLink(pending, null, "Cloggle: join my game."); if (pending) shareLink(pending, null, `Cloggle: here's a ${pending.size}×${pending.size} board for us both. Shake when we're both ready.`); };
+$("btnResend").onclick = () => { if (pending && pending.online) return shareInvite(); if (pending) shareLink(pending, null, `Cloggle: here's a ${pending.size}×${pending.size} board for us both. Shake when we're both ready.`); };
 $("btnDecline").onclick = () => setSize(store.get("cloggle.size", 4));
 document.addEventListener("click", e => {   /* any logged game reopens its board and words */
   const d = e.target.closest(".vs[data-id]"); if (!d) return;
@@ -172779,6 +172845,7 @@ function closeSheet(s) {
 }
 document.querySelectorAll(".sheet").forEach(s => {
   const panel = s.firstElementChild, h2 = panel.querySelector("h2");
+  panel.setAttribute("role", "dialog"); panel.setAttribute("aria-modal", "true"); if (h2) panel.setAttribute("aria-label", h2.textContent);
   const head = document.createElement("div"); head.className = "sheethead";
   head.innerHTML = `<span class="grab"></span><button class="x" aria-label="Close">✕</button>`;
   panel.insertBefore(head, panel.firstChild); if (h2) head.insertBefore(h2, head.lastChild);
@@ -172796,6 +172863,10 @@ document.querySelectorAll(".sheet").forEach(s => {
   };
   head.addEventListener("pointerup", release); head.addEventListener("pointercancel", release);
   s.addEventListener("click", e => { if (e.target === s) closeSheet(s); });
+});
+addEventListener("keydown", e => {   /* Escape closes the top sheet */
+  if (e.key !== "Escape") return;
+  const top = [...document.querySelectorAll(".sheet.open")].sort((a, b) => b.style.zIndex - a.style.zIndex)[0]; if (top) closeSheet(top);
 });
 document.querySelectorAll("[data-close]").forEach(b => b.onclick = () => closeSheet(b.closest(".sheet")));
 document.addEventListener("visibilitychange", () => { if (document.hidden && scanStream) { stopScan(); $("sheetScan").classList.remove("open"); } });   /* never leave the camera on */
@@ -172829,33 +172900,48 @@ function fbInit() {
     net.db = fb.getDatabase(app);
     if (FB_EMULATOR) fb.connectDatabaseEmulator(net.db, "127.0.0.1", 9000);
     net.uid = (await fb.signInAnonymously(auth)).user.uid;
-    store.set("cloggle.wasOnline", true); listenInvites();
+    store.set("cloggle.wasOnline", true); setOnline(true); listenInvites();
     fb.onValue(fb.ref(net.db, ".info/serverTimeOffset"), s => { net.offset = s.val() || 0; });
     return net;
   })().catch(e => { net.ready = null; console.warn("online play unavailable", e); reportNetworkFailure(); throw e; });
   return net.ready;
 }
+/* Database writes wait forever for a connection, so anything the player is watching gets a limit. */
+const within = (p, ms = 12000) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error("timed out")), ms))]);
 const serverNow = () => Date.now() + net.offset;
 const gref = (gid, path) => fb.ref(net.db, `games/${gid}/${path}`);
 const isSync = () => !!(round && running && round.online && round.online.mode === "sync");
 let liveCountsOn = store.get("cloggle.livecounts", true);
-const cur = { gid: null, players: {}, meta: null, off: [] };   /* the online game that's pending or being played */
+const cur = { gid: null, players: {}, replies: {}, off: [] };   /* the online game that's pending or being played */
 const waitingFor = new Map();                                  /* gid -> names of joined players with no result yet */
 
 function watchCurrent(gid) {   /* players (and, for live games, the start time) of the game you're about to play */
   if (cur.gid === gid) return;
-  cur.off.forEach(f => f()); Object.assign(cur, { gid, players: {}, meta: null, off: [] });
+  cur.off.forEach(f => f()); Object.assign(cur, { gid, players: {}, replies: {}, off: [] });
   cur.off.push(fb.onValue(gref(gid, "players"), s => {
-    cur.players = s.val() || {}; notePeople(cur.players);
+    cur.players = s.val() || {}; notePeople(cur.players, Date.now());
     drawInvite(); drawLobby(); drawLive(); maybeStart();
   }));
+  cur.off.push(fb.onValue(gref(gid, "replies"), s => { cur.replies = s.val() || {}; drawLobby(); }, () => { if (cur.gid === gid) { cur.replies = null; drawLobby(); } }));   /* null: rules from before replies existed */
   if (pending && pending.online && pending.online.mode === "sync")
     cur.off.push(fb.onValue(gref(gid, "start"), s => {
-      const v = s.val(); if (!v || !pending || pending.id !== gid) return;
+      const v = s.val();
+      if (!v && countdown && pending && pending.id === gid) {   /* the server turned our start time down: back to the waiting room, then try again */
+        clearInterval(countdown); countdown = null; delete pending.online.start; $("btnStart").disabled = false; drawTimer(); setPending(pending); openLobby(); return;
+      }
+      if (!v || !pending || pending.id !== gid) return;
       pending.online.start = v; store.set("cloggle.pending", pending); beginCountdown();
     }));
 }
-function stopWatching() { cur.off.forEach(f => f()); Object.assign(cur, { gid: null, players: {}, meta: null, off: [] }); }
+function stopWatching() { cur.off.forEach(f => f()); Object.assign(cur, { gid: null, players: {}, replies: {}, off: [] }); }
+function withdraw(p) {   /* a live game you're walking away from before it starts: don't leave anyone waiting on it */
+  if (!p.online || p.online.mode !== "sync" || p.online.start) return;
+  if (cur.gid === p.id) stopWatching();
+  fbInit().then(() => {
+    fb.remove(gref(p.id, `players/${net.uid}`)).catch(() => {});
+    [].concat(p.online.to || []).forEach(u => fb.remove(fb.ref(net.db, `invites/${u}/${p.id}`)).catch(() => {}));
+  }).catch(() => {});
+}
 function onlineStatus(p) {   /* async: who has finished — never what they got */
   if (!p.online || cur.gid !== p.id || !net.uid) return "";
   const others = Object.entries(cur.players).filter(([u]) => u !== net.uid).map(([, v]) => v);
@@ -172865,61 +172951,118 @@ function onlineStatus(p) {   /* async: who has finished — never what they got 
          (not.length ? `Still to play: ${not.join(", ")}.` : "");
 }
 
-async function createOnline(mode, opts = {}) {   /* opts: { auto: start when a 2nd player joins, to: [{ uid, name }] invite directly } */
-  if (running) return;
+/* opts: { to: people from persons() to invite directly, auto: start when a 2nd player joins, size, m } */
+let creating = false;
+async function sendInvites(gid, to, mode, size, m, name) {   /* resolves to the names nobody could be reached under */
+  const refused = await Promise.all(to.map(async t => {
+    const ok = await Promise.all(t.uids.map(u => fb.set(fb.ref(net.db, `invites/${u}/${gid}`), { from: net.uid, name, mode, size, m, at: fb.serverTimestamp() }).then(() => true, () => false)));
+    return ok.some(Boolean) ? null : t.name;   /* they've blocked you, most likely */
+  }));
+  return refused.filter(Boolean);
+}
+const onlineError = e => toast(/permission/i.test(e.code || e.message)
+  ? "The server refused that (PERMISSION_DENIED). Most likely the database rules haven't been published yet — see README → Online play."
+  : "Couldn't reach the server, so nothing was sent. Check your connection and try again. QR codes still work offline.", null, 9000);
+async function createOnline(mode, opts = {}) {
+  if (running || countdown || creating) return;
   const name = myName(); if (name === null) return;
-  $("onlineHint").textContent = "Connecting…";
-  try { await fbInit(); } catch { $("onlineHint").textContent = "Couldn't reach the server. QR codes and links still work offline."; return; }
-  newBoard();
-  const gid = randId() + randId().slice(0, 4);
   const to = opts.to || [], names = to.map(t => t.name).join(", ");
   const auto = mode === "sync" && !!(opts.auto || to.length === 1);   /* one invitee: start when they join; a group uses ready buttons */
-  const meta = { board: encodeBoard(letters), size: N, m: minLen(), mode, host: net.uid, created: fb.serverTimestamp(), auto };
+  creating = true; toast(to.length ? `Inviting ${names}…` : "Connecting…", null, 15000);
+  const gid = randId() + randId().slice(0, 4); let meta;
   try {
-    await fb.set(gref(gid, "meta"), meta);
-    await fb.update(gref(gid, `players/${net.uid}`), { name, pid: myPid });
-    const refused = [];
-    for (const t of to) await fb.set(fb.ref(net.db, `invites/${t.uid}/${gid}`), { from: net.uid, name, mode, size: N, m: meta.m, at: fb.serverTimestamp() })
-      .catch(() => refused.push(t.name));   /* they've blocked you, most likely */
-    if (refused.length) setTimeout(() => setTrace("", "", `Couldn't invite ${refused.join(", ")}.`), 300);
+    await within(fbInit());
+    N = opts.size || N; if (opts.m) { minLens[N] = opts.m; store.set("cloggle.minlen", minLens); } store.set("cloggle.size", N);
+    newBoard();
+    meta = { board: encodeBoard(letters), size: N, m: minLens[N], mode, host: net.uid, created: fb.serverTimestamp(), auto };
+    await within(fb.set(gref(gid, "meta"), meta));
+    await within(fb.update(gref(gid, `players/${net.uid}`), { name, pid: myPid }));
+    const refused = await within(sendInvites(gid, to, mode, N, meta.m, name));
+    if (refused.length) toast(`Couldn't invite ${refused.join(", ")}. Send them the QR code or link instead.`, null, 8000);
+    else if (to.length) toast(mode === "sync" ? `Invited ${names}.` : `Sent to ${names}. Shake whenever you like.`); else $("toast").hidden = true;
   } catch (e) {
-    $("onlineHint").textContent = /permission/i.test(e.code || e.message)
-      ? "The server refused that (PERMISSION_DENIED). Most likely the database rules haven't been published yet — see README → Online play."
-      : "The server refused that (" + (e.code || e.message) + ").";
-    return;
-  }
-  $("onlineHint").textContent = "";
+    creating = false; console.warn("create", e); onlineError(e);
+    if (net.uid) withdraw({ id: gid, online: { mode: "sync", to: to.flatMap(t => t.uids) } });   /* writes queued while offline would still land later */
+    letters = new Array(N * N).fill("?"); setSize(N); drawIncoming(); return; }
+  finally { creating = false; }
+  document.querySelectorAll(".sheet.open").forEach(closeSheet);
   enterOnline({ id: gid, board: meta.board, size: N, m: meta.m, opps: [], mine: true,
-                online: { gid, mode, host: true, auto, to: to.map(t => t.uid), toName: names || null } });
+                online: { gid, mode, host: true, auto, to: to.flatMap(t => t.uids), invited: to, toName: names || null } });
   if (mode === "sync") openLobby();
-  if (to.length) { if (mode === "async") setTrace("", "", `Sent to ${names}. Shake whenever you like.`); return; }   /* no QR needed */
-  shareLink(pending, null, mode === "sync" ? `Cloggle: join my live ${N}×${N} game.` : `Cloggle: play this ${N}×${N} board when you can — you'll see my score once you've played.`);
+  if (!to.length) shareInvite();
+  drawIncoming();   /* anything that arrived while this was being set up, such as their invite to you */
 }
+const shareInvite = () => shareLink(pending, null, pending.online.mode === "sync" ? `Cloggle: join my live ${pending.size}×${pending.size} game.`
+  : `Cloggle: play this ${pending.size}×${pending.size} board when you can — you'll see my score once you've played.`);
+
+/* "Challenge" with a round you've finished: the same board goes to people's apps, with your result already posted. */
+function challengeRound(r) {
+  const o = r.entry.online;
+  if (onlineEnabled() && persons().length && !(r.entry.opponents || []).length && (!o || (o.mode === "async" && o.host))) choosePeople(r); else shareRound(r);
+}
+async function sendRound(r, to) {
+  const name = myName(); if (name === null) return;
+  const g = r.entry, gid = g.id, m = gameMinLen(g), names = to.map(t => t.name).join(", ");
+  toast(`Sending to ${names}…`, null, 15000);
+  try {
+    await within(fbInit());
+    if (!g.online) {
+      await within(fb.set(gref(gid, "meta"), { board: g.board, size: g.size, m, mode: "async", host: net.uid, created: fb.serverTimestamp(), auto: false }));
+      await within(fb.update(gref(gid, `players/${net.uid}`), { name, pid: myPid }));
+      g.online = { gid, mode: "async", host: true, with: [] };
+      const games = store.get("cloggle.games", []), i = games.findIndex(x => x.id === gid);
+      if (i >= 0) { games[i] = g; store.set("cloggle.games", games); } else logGame(g);
+      r.logged = true; if (lastRound && lastRound.entry.id === gid) { lastRound.entry = g; lastRound.logged = true; }
+      submitOnline(g);
+    }
+    const refused = await within(sendInvites(gid, to, "async", g.size, m, name));
+    toast(refused.length ? `Couldn't send it to ${refused.join(", ")}.` : `Sent to ${names}. Their result shows up here once they've played.`);
+  } catch (e) { console.warn("send", e); onlineError(e); }
+}
+
+/* Rematch: a fresh board, same people, same settings. */
+function rematchWith(g) {
+  if (!onlineEnabled() || !g.online) return [];
+  const all = persons(), out = new Map();
+  const add = (uid, pid, name) => {
+    const p = all.find(p => p.uids.includes(uid) || (pid && p.pids.includes(pid))) || (uid && !blocked()[uid] ? { key: uid, name, uids: [uid], pids: [] } : null);
+    if (p) out.set(p.key, p);
+  };
+  (g.online.with || []).forEach(w => add(w.uid, w.pid, w.name)); (g.opponents || []).forEach(o => add(null, o.pid, o.name));
+  return [...out.values()];
+}
+const rematch = g => createOnline(g.online.mode, { to: rematchWith(g), size: g.size, m: gameMinLen(g) });
 function enterOnline(p) {
+  p.at = Date.now();
   setPending(p); showPendingBoard(); $("chips").innerHTML = ""; $("foundTitle").textContent = "Found words"; $("afterRound").hidden = true;
+  $("score").textContent = "0"; $("wordCount").textContent = "";
   watchCurrent(p.id); remember(p.id, p.online.mode);
 }
-async function joinFromLink(c) {
+async function joinFromLink(c) {   /* c.invited: it came as an in-app invite, which stays on the list until you're really in */
+  const say = m => { setTrace("", "", m); toast(m); };
   const offline = () => {   /* server unreachable: still playable as an ordinary shared board (link without the online flag) */
-    if (!c.board) { setTrace("", "", "Couldn't reach the server. Try again when you're online."); return; }
+    if (!c.board) { say("Couldn't reach the server. Check your connection and try again."); return; }
     receiveLink("#" + new URLSearchParams({ g: c.id, b: c.board, m: c.m, ...(c.from ? { p: c.from.pid, n: c.from.name } : {}) }));
-    setTrace("", "", "Couldn't reach the server — playing it offline. Swap QR codes at the end.");
+    say("Couldn't reach the server — playing it offline. Swap QR codes at the end.");
   };
-  setTrace("", "", "Joining…");
-  try { await fbInit(); } catch { return offline(); }
+  setTrace("", "", "Joining…"); toast("Joining…", null, 15000);
+  try { await within(fbInit()); } catch { return offline(); }
+  const gone = () => { if (c.invited) fb.remove(fb.ref(net.db, `invites/${net.uid}/${c.id}`)).catch(() => {}); };
   const played = store.get("cloggle.games", []).find(x => x.id === c.id);
-  if (played) { watchResults(c.id); showGame(played); setTrace("", "", ""); return; }
-  if (running) { setTrace("", "", "Finish this round first, then open the invite again."); return; }
-  let meta;
-  try { meta = (await fb.get(gref(c.id, "meta"))).val(); } catch { return offline(); }
+  if (played) { gone(); $("toast").hidden = true; watchResults(c.id); showGame(played); setTrace("", "", ""); return; }
+  if (running || countdown) { say("Finish this round first, then open the invite again."); return; }
+  let meta, there;
+  try { [meta, there] = (await within(Promise.all([fb.get(gref(c.id, "meta")), fb.get(gref(c.id, "players"))]))).map(s => s.val()); } catch { return offline(); }
   if (!meta) return offline();
+  if (meta.mode === "sync" && meta.host !== net.uid && !(there && there[meta.host])) { gone(); say(`${c.from ? c.from.name : "The host"} has left that game.`); return; }
   const name = myName(); if (name === null) return;
-  try { await fb.update(gref(c.id, `players/${net.uid}`), { name, pid: myPid }); } catch { return offline(); }
+  try { await within(fb.update(gref(c.id, `players/${net.uid}`), { name, pid: myPid })); } catch { return offline(); }
+  gone();
   const fromMe = c.from && c.from.pid === myPid;
   enterOnline({ id: c.id, board: meta.board, size: meta.size, m: meta.m, opps: [], fromName: fromMe ? null : c.from && c.from.name,
-                mine: meta.host === net.uid, online: { gid: c.id, mode: meta.mode, host: meta.host === net.uid, auto: !!meta.auto } });
-  setTrace("", "", "Joined.");
-  if (meta.mode === "sync") openLobby();
+                mine: meta.host === net.uid, online: { gid: c.id, mode: meta.mode, host: meta.host === net.uid, hostUid: meta.host, auto: !!meta.auto } });
+  setTrace("", "", "Joined."); $("toast").hidden = true;
+  if (meta.mode === "sync") openLobby(); else toast("Board received. Shake whenever you like.");
 }
 
 /* ---------- live games: lobby, shared countdown, live counts ---------- */
@@ -172927,7 +173070,7 @@ let countdown = null;
 function openLobby() {
   if (!pending || !pending.online) return;
   fbInit().then(() => { watchCurrent(pending.id); drawLobby(); }).catch(() => {});
-  $("sheetLobby").classList.add("open"); drawLobby();
+  openSheet("sheetLobby"); drawLobby();
 }
 function drawLiveLabel() { $("btnLiveLobby").textContent = $("btnLiveFriends").textContent = `Others' live word counts: ${liveCountsOn ? "shown" : "hidden"}`; }
 function drawLobby() {
@@ -172935,21 +173078,30 @@ function drawLobby() {
   if (!pending || !pending.online || pending.online.mode !== "sync") return;
   const ps = Object.entries(cur.gid === pending.id ? cur.players : {});
   const me = ps.find(([u]) => u === net.uid);
-  $("lobbyPlayers").innerHTML = ps.length ? ps.map(([u, v]) => row(esc(v.name) + (u === net.uid ? " (you)" : ""), pending.online.auto ? "here" : v.ready ? "✓ ready" : "not ready")).join("") : `<p class="hint">Connecting…</p>`;
-  const o = pending.online;
+  const o = pending.online, here = new Set(ps.map(([u]) => u));
+  /* people invited straight to their app who aren't in yet, with whatever their phone has told us */
+  const absent = (o.invited || []).filter(t => !t.uids.some(u => here.has(u))).map(t => {
+    const said = t.uids.map(u => (cur.replies || {})[u]), st = ["no", "busy", "seen"].find(x => said.includes(x)) || "";
+    return { name: t.name, st };
+  });
+  const REPLY = { no: "said no", busy: "in a round, will see it after", seen: "has your invite", "": cur.replies ? "hasn't opened it yet" : "invited" };
+  $("lobbyPlayers").innerHTML = ps.length ? ps.map(([u, v]) => row(esc(v.name) + (u === net.uid ? " (you)" : ""), pending.online.auto ? "here" : v.ready ? "✓ ready" : "not ready")).join("") + absent.map(a => row(esc(a.name), REPLY[a.st])).join("") : `<p class="hint">Connecting…</p>`;
   $("btnReady").hidden = !!o.auto;
-  $("btnLobbyInvite").hidden = !!o.auto && !!(o.to && o.to.length);
   $("btnReady").textContent = me && me[1].ready ? "Not ready" : "I'm ready";
   $("lobbyTitle").textContent = o.auto ? "Waiting room" : "Live game";
-  $("lobbyHint").textContent = o.auto
-    ? (ps.length < 2 ? `Waiting for ${o.toName || "someone"} to join — the countdown starts the moment they do.` : "Starting…")
-    : ps.length < 2 ? (o.toName ? `Invited ${o.toName}. The game` : "Invite at least one person — the game") + " starts by itself once everyone is ready."
-    : "When everyone is ready, all phones count down together. There's no pausing in a live game.";
+  const hostLeft = !o.host && o.hostUid && ps.length && !here.has(o.hostUid);
+  const quiet = absent.filter(a => !a.st).map(a => a.name), no = absent.filter(a => a.st === "no").map(a => a.name);
+  $("lobbyHint").textContent = hostLeft ? `${pending.fromName || "The host"} has left, so this game can't start.`
+    : o.auto
+    ? (ps.length >= 2 ? "Starting…" : no.length ? `${no[0]} can't play right now.` : `The countdown starts the moment ${o.toName || "someone"} joins.`)
+    : ps.length < 2 ? (o.toName ? "The game" : "Invite at least one person — the game") + " starts by itself once everyone here is ready."
+    : "When everyone here is ready, all phones count down together. There's no pausing in a live game.";
+  if (!hostLeft && quiet.length && cur.replies) $("lobbyHint").textContent += ` Cloggle has to be open on ${quiet.join(" and ")}'s phone to get the invite. If nothing shows up there, use the QR code or link below.`;
 }
 function maybeStart() {   /* the host's phone sets the start time; the server rejects it from anyone else */
   if (!pending || !pending.online || pending.online.mode !== "sync" || !pending.online.host || pending.online.start) return;
   const ps = Object.values(cur.players);
-  if (ps.length >= 2 && (pending.online.auto || ps.every(v => v.ready))) fb.set(gref(pending.id, "start"), Math.round(serverNow() + 5000)).catch(e => console.warn("start", e));
+  if (ps.length >= 2 && (pending.online.auto || ps.every(v => v.ready))) fb.set(gref(pending.id, "start"), Math.round(serverNow() + 5000)).catch(e => { console.warn("start", e); setTimeout(maybeStart, 1500); });
 }
 function beginCountdown() {
   if (countdown || running || !pending || !pending.online.start) return;
@@ -172960,10 +173112,21 @@ function beginCountdown() {
     const d = st - serverNow();
     if (d > 0) { $("timer").textContent = String(Math.ceil(d / 1000)); setTrace("", "", "Get ready…"); if (d < 3100 && Math.ceil(d / 1000) !== step.last) { step.last = Math.ceil(d / 1000); sfx.tick(4 - step.last); buzz(1); } return; }
     clearInterval(countdown); countdown = null; $("btnStart").disabled = false;
-    if (d > -ROUND_SECONDS * 1000) startRound();
+    const kept = store.get("cloggle.live", null);
+    if (d > -ROUND_SECONDS * 1000 || (kept && kept.id === pending.id)) startRound();
     else { setTrace("", "", "That live game has already finished."); setPending(null); stopWatching(); }
   };
-  countdown = setInterval(step, 100); step();
+  countdown = setInterval(step, 100); drawInvite(); step();
+}
+/* A phone can throw the app away mid-round (memory, a phone call). Keep a live round's words so that
+   reopening it carries on — or, if time's up, still posts the result the others are waiting for. */
+function saveLive() { store.set("cloggle.live", { id: round.id, pending: round.live, words: [...found.keys()] }); }
+function restoreLive(p) {
+  const kept = store.get("cloggle.live", null); round.live = p;
+  if (kept && kept.id === round.id) for (const w of kept.words) if (solution.has(w) && !found.has(w)) {
+    const pt = points(w); found.set(w, pt); score += pt; $("chips").insertAdjacentHTML("beforeend", `<span class="chip">${w} <small>${pt}</small></span>`);
+  }
+  $("score").textContent = score; drawWordCount(); saveLive();
 }
 function startSyncTick(start) {
   clearInterval(tick); timeLeft = -1;
@@ -172994,25 +173157,28 @@ function remember(gid, mode, patch) {
   let r = list.find(x => x.gid === gid); if (!r) { r = { gid, mode, at: Date.now() }; list.push(r); }
   Object.assign(r, patch || {}); store.set("cloggle.online", list.slice(-60));
 }
+const submitting = new Set();
 async function submitOnline(entry) {
-  const gid = entry.online.gid;
+  const gid = entry.online.gid; if (submitting.has(gid)) return; submitting.add(gid);
   remember(gid, entry.online.mode, { words: entry.words, up: false });
   try {
     await fbInit();
     await fb.set(gref(gid, `results/${net.uid}`), { words: entry.words.join("."), at: fb.serverTimestamp() })
-      .catch(async e => { if (!(await fb.get(gref(gid, `results/${net.uid}`)).catch(() => null))) throw e; });   /* already posted from an earlier try */
+      .catch(async e => { const s = await fb.get(gref(gid, `results/${net.uid}`)).catch(() => null); if (!(s && s.exists())) throw e; });   /* already posted from an earlier try */
     await fb.update(gref(gid, `players/${net.uid}`), { done: true, n: entry.words.length });
     remember(gid, entry.online.mode, { up: true, words: undefined });
     watchResults(gid);
-  } catch (e) { console.warn("result not posted yet", e); setTrace("", "", "Your result will be sent next time you open Cloggle online."); }
+  } catch (e) { console.warn("result not posted yet", e); toast("Your result hasn't been sent yet. It goes by itself next time Cloggle is open and online."); }
+  submitting.delete(gid);
   if (cur.gid === gid) stopWatching();
 }
 const watched = new Map(), solCache = new Map();
-function watchResults(gid) {
+function watchResults(gid, tries = 0) {
   if (watched.has(gid)) return;
-  const st = { players: {}, results: {} }; watched.set(gid, st);
+  const st = { players: null, results: {}, tries }; watched.set(gid, st);
   const merge = () => {
-    const games = store.get("cloggle.games", []), g = games.find(x => x.id === gid); if (!g || !g.board) return;
+    const games = store.get("cloggle.games", []), g = games.find(x => x.id === gid) || (lastRound && lastRound.entry.id === gid ? lastRound.entry : null);   /* the log can be full */
+    if (!g || !g.board || !st.players) return;
     const m = gameMinLen(g);
     if (!solCache.has(gid)) solCache.set(gid, solveBoard(decodeBoard(g.board), g.size, m));
     g.opponents = g.opponents || [];
@@ -173027,17 +173193,21 @@ function watchResults(gid) {
     waitingFor.set(gid, Object.entries(st.players).filter(([u, v]) => u !== net.uid && !st.results[u]).map(([, v]) => v.name));
     if (fresh.length) {
       store.set("cloggle.games", games);
-      if (!running) setTrace("", "", `${fresh.join(" & ")} finished — see Results.`);
+      const open = $("sheetVs").classList.contains("open") && shownGame && shownGame.id === gid, just = lastRound && lastRound.entry.id === gid && Date.now() - Date.parse(g.date) < 3000;
+      if (!open && !just) toast(running || countdown ? `${fresh.join(" & ")} finished — it'll be in your results.` : `${fresh.join(" & ")} finished — tap to compare.`,
+                                () => { if (!running && !countdown) showGame(store.get("cloggle.games", []).find(x => x.id === gid) || g); }, 8000);
     }
     if (lastRound && lastRound.entry.id === gid) lastRound.entry = g;
     if ($("sheetVs").classList.contains("open") && shownGame && shownGame.id === gid) showGame(g);
   };
   fb.onValue(gref(gid, "players"), s => { st.players = s.val() || {}; notePeople(st.players); merge(); });
-  fb.onValue(gref(gid, "results"), s => { st.results = s.val() || {}; merge(); }, e => console.warn("results", e));
+  fb.onValue(gref(gid, "results"), s => { st.results = s.val() || {}; merge(); }, e => {   /* a refused listener is dead for good, so replace it */
+    console.warn("results", e); if (tries < 4) setTimeout(() => { watched.delete(gid); watchResults(gid, tries + 1); }, 2000 * (tries + 1));
+  });
 }
 function resumeOnline() {   /* at launch: re-follow recent games, retry results that didn't make it up */
   const list = remembered();
-  if (!onlineEnabled() || !online || !(list.length || (pending && pending.online) || store.get("cloggle.wasOnline", false))) return;
+  if (!onlineEnabled() || navigator.onLine === false || !(list.length || (pending && pending.online) || store.get("cloggle.wasOnline", false))) return;
   fbInit().then(() => {
     const games = store.get("cloggle.games", []);
     for (const r of list) {
@@ -173045,8 +173215,11 @@ function resumeOnline() {   /* at launch: re-follow recent games, retry results 
       if (r.up === false) submitOnline(g); else watchResults(r.gid);
     }
     if (pending && pending.online) watchCurrent(pending.id);
-  }).catch(() => {});
+    drawIncoming();
+  }).catch(() => { clearTimeout(resumeTimer); resumeTimer = setTimeout(() => { if (!document.hidden) resumeOnline(); }, 10000); });   /* no listening for invites until this works */
 }
+let resumeTimer = null;
+document.addEventListener("visibilitychange", () => { if (!document.hidden) resumeOnline(); });
 
 
 /* ---------- people you've played online: invite them without a link ----------
@@ -173054,56 +173227,70 @@ function resumeOnline() {   /* at launch: re-follow recent games, retry results 
    (anonymous) account id, so a game can be offered straight to their app.
    Their app has to be open to see it — there are no push notifications. */
 const people = () => store.get("cloggle.people", {});
-function notePeople(players) {
-  const all = people(); let changed = false;
+function notePeople(players, seenNow) {   /* seenNow: they're in the game you're in now, not one from last month */
+  const all = people(), gone = store.get("cloggle.removed", {}); let changed = false;
   for (const [u, v] of Object.entries(players || {})) {
     if (u === net.uid || !v || !v.name || blocked()[u]) continue;
-    if (!all[u] || all[u].name !== v.name) { all[u] = { name: v.name, pid: v.pid, at: Date.now() }; changed = true; }
+    if (gone[u]) { if (!seenNow) continue; delete gone[u]; store.set("cloggle.removed", gone); }
+    const p = all[u];
+    if (!p || p.name !== v.name || (seenNow && seenNow - p.at > 6e5)) { all[u] = { name: v.name, pid: v.pid, at: seenNow || (p ? p.at : 0) }; changed = true; }
   }
   if (changed) { store.set("cloggle.people", all); drawPeople(); }
 }
+/* One entry per person. Someone's account id changes when they move between Safari and the home-screen
+   app, or their browser clears its storage, and an invite to an old id goes nowhere. So ids that share a
+   name (or a device id) count as one person, and an invite goes to all of them. */
+function persons() {
+  const out = [];
+  for (const [uid, v] of Object.entries(people()).sort((a, b) => b[1].at - a[1].at)) {
+    const nm = v.name.trim().toLowerCase(), generic = nm === "a friend";
+    let p = out.find(p => (v.pid && p.pids.includes(v.pid)) || (!generic && p.name.trim().toLowerCase() === nm));
+    if (!p) out.push(p = { key: uid, name: v.name, uids: [], pids: [], at: v.at });
+    p.uids.push(uid); if (v.pid) p.pids.push(v.pid);
+  }
+  return out;
+}
 const blocked = () => store.get("cloggle.blocked", {});
 function drawPeople() {
-  const list = Object.entries(people()).sort((a, b) => b[1].at - a[1].at), bl = Object.entries(blocked());
+  const list = persons(), bl = [...new Set(Object.values(blocked()).map(v => v.name))];
   $("peopleList").innerHTML = (list.length
-    ? list.map(([u, v]) => `<div class="person" data-uid="${esc(u)}"><label><input type="checkbox" data-pick="${esc(u)}"> ${esc(v.name)}</label>` +
-        `<button class="ghost" data-invite="sync">Live</button><button class="ghost" data-invite="async">Board</button><button class="ghost" data-more aria-label="More">⋯</button></div>`).join("") +
-      `<div class="actions" id="groupBar" hidden><button class="ghost" data-group="sync">Live group with ticked</button><button class="ghost" data-group="async">Send ticked a board</button></div>`
-    : `<p class="hint">Anyone you play online is added here, so next time you can invite them straight to their app.</p>`) +
-    (bl.length ? `<p class="hint" style="margin-top:10px">Blocked: ${bl.map(([u, v]) => `${esc(v.name)} <button class="ghost" data-unblock="${esc(u)}">Unblock</button>`).join(" ")}</p>` : "");
+    ? list.map(p => `<div class="person" data-key="${esc(p.key)}"><span class="who">${esc(p.name)}</span>` +
+        `<button class="primary" data-invite="sync">Play live</button><button class="ghost" data-more aria-label="More for ${esc(p.name)}">⋯</button></div>`).join("")
+    : `<p class="hint">Nobody yet. Start a game with someone by QR code or link; after that they're listed here and one tap invites them.</p>`) +
+    (bl.length ? `<p class="hint" style="margin-top:10px">Blocked: ${bl.map(n => `${esc(n)} <button class="ghost" data-unblock="${esc(n)}">Unblock</button>`).join(" ")}</p>` : "");
 }
-function forget(uid) { const all = people(); delete all[uid]; store.set("cloggle.people", all); }
-$("peopleList").addEventListener("change", () => {
-  $("groupBar").hidden = $("peopleList").querySelectorAll("[data-pick]:checked").length < 2;
-});
+function forget(p) {
+  const all = people(), gone = store.get("cloggle.removed", {});
+  p.uids.forEach(u => { delete all[u]; gone[u] = 1; }); store.set("cloggle.people", all); store.set("cloggle.removed", gone);
+}
 $("peopleList").addEventListener("click", e => {
-  const row = e.target.closest(".person"), uid = row && row.dataset.uid, p = uid && people()[uid];
-  const inv = e.target.closest("[data-invite]"), grp = e.target.closest("[data-group]");
-  if (inv && p) { $("sheetFriends").classList.remove("open"); return createOnline(inv.dataset.invite, { to: [{ uid, name: p.name }] }); }
-  if (grp) {
-    const to = [...$("peopleList").querySelectorAll("[data-pick]:checked")].map(c => ({ uid: c.dataset.pick, name: people()[c.dataset.pick].name }));
-    $("sheetFriends").classList.remove("open"); return createOnline(grp.dataset.group, { to });
+  const row = e.target.closest(".person"), p = row && persons().find(x => x.key === row.dataset.key);
+  const inv = e.target.closest("[data-invite]");
+  if (inv && p) {
+    if (running || countdown) return toast("Finish this round first.");
+    return createOnline(inv.dataset.invite, { to: [p] });
   }
-  if (e.target.closest("[data-more]") && p) {   /* swap the row's buttons for remove / block */
-    row.querySelectorAll("button").forEach(x => x.remove());
-    row.insertAdjacentHTML("beforeend", `<button class="ghost" data-forget>Remove</button><button class="ghost" data-block>Block</button><button class="ghost" data-cancel>Cancel</button>`);
+  if (e.target.closest("[data-more]") && p) {   /* swap the row's buttons for the less common ones */
+    row.style.flexWrap = "wrap"; row.querySelectorAll("button").forEach(x => x.remove());
+    row.insertAdjacentHTML("beforeend", `<button class="ghost" data-invite="async">Send a board</button><button class="ghost" data-forget>Remove</button><button class="ghost" data-block>Block</button><button class="ghost" data-cancel aria-label="Back">✕</button>`);
+    row.querySelector(".who").style.flexBasis = "100%";
     return;
   }
   if (e.target.closest("[data-cancel]")) return drawPeople();
-  if (e.target.closest("[data-forget]") && p) { forget(uid); return drawPeople(); }
+  if (e.target.closest("[data-forget]") && p) { forget(p); return drawPeople(); }
   if (e.target.closest("[data-block]") && p) {
     /* the server refuses their invites from now on; we also drop any already waiting */
-    const bl = blocked(); bl[uid] = { name: p.name }; store.set("cloggle.blocked", bl); forget(uid); drawPeople();
+    const bl = blocked(); p.uids.forEach(u => { bl[u] = { name: p.name }; }); store.set("cloggle.blocked", bl); forget(p); drawPeople();
     fbInit().then(() => {
-      fb.set(fb.ref(net.db, `blocks/${net.uid}/${uid}`), true).catch(e => console.warn("block", e));
-      incoming.filter(v => v.from === uid).forEach(v => fb.remove(fb.ref(net.db, `invites/${net.uid}/${v.gid}`)).catch(() => {}));
+      p.uids.forEach(u => fb.set(fb.ref(net.db, `blocks/${net.uid}/${u}`), true).catch(e => console.warn("block", e)));
+      incoming.filter(v => p.uids.includes(v.from)).forEach(v => fb.remove(fb.ref(net.db, `invites/${net.uid}/${v.gid}`)).catch(() => {}));
     }).catch(() => {});
     return;
   }
   const ub = e.target.closest("[data-unblock]");
   if (ub) {
-    const bl = blocked(), u = ub.dataset.unblock; delete bl[u]; store.set("cloggle.blocked", bl); drawPeople();
-    fbInit().then(() => fb.remove(fb.ref(net.db, `blocks/${net.uid}/${u}`))).catch(() => {});
+    const bl = blocked(), us = Object.keys(bl).filter(u => bl[u].name === ub.dataset.unblock); us.forEach(u => delete bl[u]); store.set("cloggle.blocked", bl); drawPeople();
+    fbInit().then(() => us.forEach(u => fb.remove(fb.ref(net.db, `blocks/${net.uid}/${u}`)).catch(() => {}))).catch(() => {});
   }
 });
 
@@ -173120,64 +173307,104 @@ function listenInvites() {
       incoming.push({ gid, ...v });
     }
     drawIncoming();
-  }, e => console.warn("invites", e));
+  }, e => { console.warn("invites", e); inviteOff = null; setTimeout(listenInvites, 5000); });
+}
+const inviteHtml = list => list.map(v =>
+    `<div class="person"><span class="who"><b>${esc(v.name)}</b> ${v.mode === "sync" ? "wants to play live" : "sent you a board to play when you can"} <small class="hint">${v.size}×${v.size} · ${v.m}+ letters</small></span>` +
+    `<button class="primary" data-join="${esc(v.gid)}">${v.mode === "sync" ? "Join" : "Accept"}</button><button class="ghost" data-decline="${esc(v.gid)}">No</button></div>`).join("");
+const openInvites = () => incoming.filter(v => !(pending && pending.id === v.gid) && !(v.mode === "sync" && serverNow() - v.at > 15 * 60e3));
+/* An invite you've closed without answering stays on the main screen, in Friends, and on the Friends badge. */
+function drawInviteBar() {
+  const list = openInvites(), html = inviteHtml(list);
+  $("inviteBar").innerHTML = $("friendInvites").innerHTML = html;
+  $("inviteBar").hidden = !list.length || running || !!countdown; $("friendInvites").hidden = !list.length;
+  $("friendsBadge").hidden = !list.length; $("friendsBadge").textContent = list.length;
+}
+const replied = new Map(), announced = new Set();
+function reply(gid, what) {   /* lets the sender's waiting room say whether the invite got through */
+  if (replied.get(gid) === what || !net.uid) return; replied.set(gid, what);
+  fb.set(gref(gid, `replies/${net.uid}`), what).catch(() => {});   /* refused until the newer rules are published: harmless */
 }
 function drawIncoming() {
-  const list = incoming.filter(v => !(pending && pending.id === v.gid));
-  $("incomingList").innerHTML = list.length ? list.map(v =>
-    `<div class="person"><span><b>${esc(v.name)}</b> ${v.mode === "sync" ? "wants to play live" : "sent you a board to play when you can"} <small class="hint">${v.size}×${v.size} · ${v.m}+</small></span>` +
-    `<button class="primary" data-join="${esc(v.gid)}">${v.mode === "sync" ? "Join" : "Accept"}</button><button class="ghost" data-decline="${esc(v.gid)}">No</button></div>`).join("")
-    : `<p class="hint">No invites right now.</p>`;
-  const fresh = list.filter(v => !seenInvites.has(v.gid));
-  if (!fresh.length) { if (!list.length) $("sheetIncoming").classList.remove("open"); return; }
-  if (running || countdown) { setTrace("", "", `${fresh[0].name} invited you — it'll pop up when this round ends.`); return; }
+  const list = openInvites();
+  drawInviteBar(); $("incomingList").innerHTML = inviteHtml(list) || `<p class="hint">No invites right now.</p>`;
+  if (!list.length) { closeSheet($("sheetIncoming")); return; }
+  if (document.hidden || creating) return;   /* comes round again when the app is back in front */
+  list.forEach(v => reply(v.gid, running || countdown ? "busy" : "seen"));
+  if (running || countdown) {
+    const v = list.find(v => !announced.has(v.gid)); if (!v) return; announced.add(v.gid);
+    if (isSync() || countdown) toast(`${v.name} invited you — it'll pop up when this round ends.`);
+    else toast(`${v.name} ${v.mode === "sync" ? "wants to play live" : "sent you a board"} — tap to answer (pauses your round).`, () => { pauseRound(); openSheet("sheetIncoming"); }, 10000);
+    return;
+  }
+  /* you've each invited the other: both phones settle on the game with the lower id */
+  const crossed = pending && pending.online && pending.online.mode === "sync" && pending.online.host && !pending.online.start &&
+                  list.find(v => v.mode === "sync" && (pending.online.to || []).includes(v.from) && v.gid < pending.id);
+  if (crossed) { answer(crossed); return; }
+  const fresh = list.filter(v => !seenInvites.has(v.gid)); if (!fresh.length) return;
   fresh.forEach(v => seenInvites.add(v.gid)); store.set("cloggle.seenInvites", [...seenInvites].slice(-50));
-  $("sheetIncoming").classList.add("open"); sfx.good(3); buzz(3);
+  openSheet("sheetIncoming"); sfx.good(3); buzz(3);
 }
-$("incomingList").addEventListener("click", e => {
+function answer(v) {
+  closeSheet($("sheetIncoming")); closeSheet($("sheetFriends")); closeSheet($("sheetVs"));
+  if (running) { if (isSync()) return toast("Finish this round first."); endRound(); }
+  return joinFromLink({ id: v.gid, board: null, m: v.m, mode: v.mode, from: { pid: null, name: v.name }, invited: true });
+}
+["incomingList", "inviteBar", "friendInvites"].forEach(id => $(id).addEventListener("click", e => {
   const j = e.target.closest("[data-join]"), d = e.target.closest("[data-decline]"); if (!j && !d) return;
-  const gid = (j || d).dataset.join || (j || d).dataset.decline, v = incoming.find(x => x.gid === gid);
-  fb.remove(fb.ref(net.db, `invites/${net.uid}/${gid}`)).catch(() => {});
-  $("sheetIncoming").classList.remove("open");
-  if (j && v) joinFromLink({ id: gid, board: null, m: v.m, mode: v.mode, from: { pid: null, name: v.name } });
-});
+  const gid = (j || d).dataset.join || (j || d).dataset.decline, v = incoming.find(x => x.gid === gid); if (!v) return;
+  if (j) return answer(v);
+  reply(gid, "no"); fb.remove(fb.ref(net.db, `invites/${net.uid}/${gid}`)).catch(() => {});
+}));
 
-/* Starting a game: pick from the people you've played with, or fall back to a QR code / link. */
-let pickFor = null;
-function choosePeople(mode, auto) {
-  $("sheetFriends").classList.remove("open");
-  const list = Object.entries(people()).sort((a, b) => b[1].at - a[1].at);
-  if (!list.length) return createOnline(mode, { auto });   /* nobody on the list yet: straight to the QR code */
-  pickFor = { mode, auto };
-  const one = !!auto;   /* 1-on-1 picks exactly one person */
-  $("pickTitle").textContent = mode === "async" ? "Send a board to…" : one ? "Play live 1-on-1 with…" : "Live group with…";
-  $("pickList").innerHTML = list.map(([u, v]) =>
-    `<label class="person"><input type="${one ? "radio" : "checkbox"}" name="pick" value="${esc(u)}"><span>${esc(v.name)}</span></label>`).join("");
-  $("btnPickSend").disabled = true;
-  $("btnPickSend").textContent = mode === "async" ? "Send board" : one ? "Invite" : "Invite ticked";
-  $("sheetPick").classList.add("open");
+/* Starting a game: one sheet for how, which board and who. With a finished round, only who. */
+let pickFor = { mode: "sync", round: null };
+function choosePeople(r) {
+  if (running || countdown) return toast("Finish this round first.");
+  const list = persons();
+  pickFor = { mode: "sync", round: r || null, size: N, m: minLens[N] };
+  $("pickTitle").textContent = r ? "Challenge with this board" : "Play a friend";
+  $("pickSetup").hidden = !!r;
+  $("pickList").innerHTML = list.length ? list.map(p =>
+    `<label class="person"><input type="checkbox" value="${esc(p.key)}"${list.length === 1 ? " checked" : ""}><span class="who">${esc(p.name)}</span></label>`).join("")
+    : `<p class="hint">Nobody on your list yet. Use a QR code or link this time; after that they're here.</p>`;
+  drawPick(); openSheet("sheetPick");
 }
-$("pickList").addEventListener("change", () => { $("btnPickSend").disabled = !$("pickList").querySelector("input:checked"); });
+const picked = () => { const ks = [...$("pickList").querySelectorAll("input:checked")].map(c => c.value); return persons().filter(p => ks.includes(p.key)); };
+function drawPick() {
+  const live = pickFor.mode === "sync", to = picked(), press = (id, k, v) => $(id).querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset[k] === String(v)));
+  press("pickMode", "mode", pickFor.mode); press("pickSize", "size", pickFor.size); press("pickMin", "min", pickFor.m);
+  $("pickHint").textContent = live ? "Same board, same three minutes: every phone counts down together. They need Cloggle open to get the invite."
+                                   : "They get the same board and play it whenever they like. You see each other's results once you've both played.";
+  $("btnPickSend").hidden = !persons().length; $("btnPickSend").disabled = !to.length;
+  const who = to.length > 2 ? `${to.length} people` : to.map(p => p.name).join(" & ");
+  $("btnPickSend").textContent = !to.length ? "Pick someone above" : pickFor.round || !live ? `Send to ${who}` : `Invite ${who}`;
+  $("btnPickGroup").hidden = !!pickFor.round || !live;
+}
+$("pickList").addEventListener("change", drawPick);
+$("pickSetup").addEventListener("click", e => {
+  const d = (e.target.closest("button") || { dataset: {} }).dataset;
+  if (d.mode) pickFor.mode = d.mode;
+  if (d.size) { pickFor.size = +d.size; pickFor.m = minLens[d.size]; }
+  if (d.min) pickFor.m = +d.min;
+  drawPick();
+});
 $("btnPickSend").onclick = () => {
-  const to = [...$("pickList").querySelectorAll("input:checked")].map(c => ({ uid: c.value, name: people()[c.value].name }));
-  if (!to.length || !pickFor) return;
-  closeSheet($("sheetPick")); createOnline(pickFor.mode, { auto: pickFor.auto, to });
+  const to = picked(); if (!to.length) return;
+  closeSheet($("sheetPick"));
+  if (pickFor.round) sendRound(pickFor.round, to); else createOnline(pickFor.mode, { to, size: pickFor.size, m: pickFor.m });
 };
-$("btnPickNew").onclick = () => { closeSheet($("sheetPick")); if (pickFor) createOnline(pickFor.mode, { auto: pickFor.auto }); };
-$("btnNewSync").onclick = () => choosePeople("sync", false);
-$("btnNew1v1").onclick = () => choosePeople("sync", true);
-$("btnNewAsync").onclick = () => choosePeople("async", false);
+$("btnPickNew").onclick = () => { closeSheet($("sheetPick")); if (pickFor.round) shareRound(pickFor.round); else createOnline(pickFor.mode, { auto: true, size: pickFor.size, m: pickFor.m }); };
+$("btnPickGroup").onclick = () => { closeSheet($("sheetPick")); createOnline("sync", { size: pickFor.size, m: pickFor.m }); };
 $("btnLobby").onclick = openLobby;
 $("btnReady").onclick = () => {
   if (!pending || !net.uid) return;
   const me = cur.players[net.uid]; fb.update(gref(pending.id, `players/${net.uid}`), { ready: !(me && me.ready) }).catch(() => {});
 };
-$("btnLobbyInvite").onclick = () => pending && shareLink(pending, null, `Cloggle: join my live ${pending.size}×${pending.size} game.`);
+$("btnLobbyInvite").onclick = () => pending && shareInvite();
 $("btnLiveLobby").onclick = toggleLiveCounts; $("btnLiveFriends").onclick = toggleLiveCounts;
 $("btnLobbyLeave").onclick = () => {
-  if (pending && pending.online && net.uid) fb.remove(gref(pending.id, `players/${net.uid}`)).catch(() => {});
-  if (pending && pending.online && pending.online.to) [].concat(pending.online.to).forEach(u => fb.remove(fb.ref(net.db, `invites/${u}/${pending.id}`)).catch(() => {}));
-  stopWatching(); $("sheetLobby").classList.remove("open"); setSize(store.get("cloggle.size", 4));
+  closeSheet($("sheetLobby")); setSize(store.get("cloggle.size", 4));   /* setPending withdraws the game */
 };
 $("onlineSection").hidden = $("onlineSettings").hidden = !onlineEnabled();
 drawLobby();
@@ -173192,8 +173419,11 @@ $("btnSound").onclick = () => { soundOn = !soundOn; store.set("cloggle.sound", s
 $("btnHaptic").onclick = () => { hapticOn = !hapticOn; store.set("cloggle.haptic", hapticOn); drawFx(); buzz(1); };
 drawFx();
 if (shuffleTheme) { const b = $("btnThemeShuffle"); b.setAttribute("aria-pressed", true); b.textContent = "Surprise me: on"; }
-const kept = pending; setSize(store.get("cloggle.size", 4));
-if (kept) { setPending(kept); showPendingBoard(); }
+let kept = pending; pending = null;   /* so that setSize doesn't put the waiting game away */
+if (kept && kept.online && kept.online.mode === "sync" && !kept.online.start && !(Date.now() - kept.at < 15 * 60e3)) { withdraw(kept); store.set("cloggle.pending", kept = null); }   /* a live game nobody joined */
+if (!kept) { const live = store.get("cloggle.live", null); if (live && live.pending) kept = live.pending; }   /* the app went away mid-round */
+setSize(store.get("cloggle.size", 4));
+if (kept) { setPending(kept); showPendingBoard(); } else drawInvite();
 $("input").disabled = true;
 takeHash();
 
